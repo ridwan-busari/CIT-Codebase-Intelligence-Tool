@@ -8,7 +8,7 @@ export class EmbeddingsService implements OnModuleInit {
   private readonly logger = new Logger(EmbeddingsService.name);
   private client: OpenAI;
   private model: string;
-  private provider: 'openai' | 'ollama';
+  private provider: 'openai' | 'ollama' | 'jina';
   private ready = false;
   private dimension: number | null = null;
 
@@ -18,10 +18,12 @@ export class EmbeddingsService implements OnModuleInit {
   ) {}
 
   onModuleInit() {
-    const useOllama =
-      this.config.get<string>('ENABLE_OLLAMA', 'false') === 'true';
+    const provider = this.config.get<string>('EMBEDDING_PROVIDER', 'openai') as
+      | 'openai'
+      | 'ollama'
+      | 'jina';
 
-    if (useOllama) {
+    if (provider === 'ollama' || this.config.get<string>('ENABLE_OLLAMA', 'false') === 'true') {
       const baseURL = this.config.get<string>(
         'OLLAMA_BASE_URL',
         'http://localhost:11434',
@@ -34,6 +36,24 @@ export class EmbeddingsService implements OnModuleInit {
       this.client = new OpenAI({
         baseURL: `${baseURL.replace(/\/$/, '')}/v1`,
         apiKey: 'ollama',
+      });
+    } else if (provider === 'jina') {
+      const apiKey = this.config.get<string>('JINA_API_KEY', '');
+      if (!apiKey) {
+        throw new Error('JINA_API_KEY is required when EMBEDDING_PROVIDER=jina');
+      }
+      this.model = this.config.get<string>(
+        'JINA_EMBEDDING_MODEL',
+        'jina-embeddings-v3',
+      );
+      this.provider = 'jina';
+      const baseURL = this.config.get<string>(
+        'JINA_EMBEDDING_BASE_URL',
+        'https://api.jina.ai/v1',
+      );
+      this.client = new OpenAI({
+        baseURL: baseURL.replace(/\/$/, ''),
+        apiKey,
       });
     } else {
       this.model = this.config.get<string>(
@@ -57,6 +77,8 @@ export class EmbeddingsService implements OnModuleInit {
     if (!text) return '';
     // mxbai-embed-large: 512 tokens. BERT tokenizer on code averages ~3 chars/token.
     // 512 * 3 = 1536, but special chars/imports tokenize worse → use 1000 as safe limit.
+    // Jina v3: 8192 tokens, but we'll use a generous limit
+    // OpenAI text-embedding-3-small: 8191 tokens
     const maxChars = this.model.includes('mxbai') ? 1000 : 4000;
     if (text.length <= maxChars) return text;
     return text.substring(0, maxChars);
@@ -86,8 +108,9 @@ export class EmbeddingsService implements OnModuleInit {
     if (!this.ready) throw new Error('Embedding service not initialized');
     if (texts.length === 0) return [];
 
-    // OpenAI supports large batches; Ollama works with moderate batches
-    const batchSize = this.provider === 'openai' ? 100 : 10;
+    // OpenAI supports large batches; Ollama/Jina work with moderate batches
+    const batchSize =
+      this.provider === 'openai' ? 100 : this.provider === 'jina' ? 50 : 10;
     const results: number[][] = [];
 
     for (let i = 0; i < texts.length; i += batchSize) {
@@ -135,6 +158,10 @@ export class EmbeddingsService implements OnModuleInit {
 
   getModel(): string {
     return this.model;
+  }
+
+  getProvider(): string {
+    return this.provider;
   }
 
   async getDimension(): Promise<number> {

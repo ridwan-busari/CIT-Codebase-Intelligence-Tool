@@ -20,20 +20,24 @@ export class LlmService implements OnModuleInit {
   private readonly logger = new Logger(LlmService.name);
   private client: OpenAI;
   private model: string;
-  private provider: 'openai' | 'ollama';
+  private provider: 'openai' | 'ollama' | 'groq' | 'together' | 'openrouter';
 
   constructor(private config: ConfigService) {}
 
   onModuleInit() {
-    const useOllama =
-      this.config.get<string>('ENABLE_OLLAMA', 'false') === 'true';
+    const provider = this.config.get<string>('LLM_PROVIDER', 'openai') as
+      | 'openai'
+      | 'ollama'
+      | 'groq'
+      | 'together'
+      | 'openrouter';
 
-    if (useOllama) {
+    if (provider === 'ollama' || this.config.get<string>('ENABLE_OLLAMA', 'false') === 'true') {
       const baseURL = this.config.get<string>(
         'OLLAMA_BASE_URL',
         'http://localhost:11434',
       );
-      this.model = this.config.get<string>('OLLAMA_MODEL', 'qwen3:8b');
+      this.model = this.config.get<string>('OLLAMA_CHAT_MODEL', 'qwen3:8b');
       this.provider = 'ollama';
       // Ollama exposes an OpenAI-compatible endpoint at /v1
       this.client = new OpenAI({
@@ -43,8 +47,75 @@ export class LlmService implements OnModuleInit {
       this.logger.log(
         `LLM provider: Ollama  model=${this.model}  url=${baseURL}`,
       );
+    } else if (provider === 'groq') {
+      const apiKey = this.config.get<string>('GROQ_API_KEY', '');
+      if (!apiKey) {
+        throw new Error('GROQ_API_KEY is required when LLM_PROVIDER=groq');
+      }
+      this.model = this.config.get<string>(
+        'GROQ_CHAT_MODEL',
+        'llama-3.1-70b-versatile',
+      );
+      this.provider = 'groq';
+      const baseURL = this.config.get<string>(
+        'GROQ_BASE_URL',
+        'https://api.groq.com/openai/v1',
+      );
+      this.client = new OpenAI({
+        baseURL: baseURL.replace(/\/$/, ''),
+        apiKey,
+      });
+      this.logger.log(
+        `LLM provider: Groq  model=${this.model}  url=${baseURL}`,
+      );
+    } else if (provider === 'together') {
+      const apiKey = this.config.get<string>('TOGETHER_API_KEY', '');
+      if (!apiKey) {
+        throw new Error('TOGETHER_API_KEY is required when LLM_PROVIDER=together');
+      }
+      this.model = this.config.get<string>(
+        'TOGETHER_CHAT_MODEL',
+        'meta-llama/Llama-3.1-70B-Instruct-Turbo',
+      );
+      this.provider = 'together';
+      const baseURL = this.config.get<string>(
+        'TOGETHER_BASE_URL',
+        'https://api.together.xyz/v1',
+      );
+      this.client = new OpenAI({
+        baseURL: baseURL.replace(/\/$/, ''),
+        apiKey,
+      });
+      this.logger.log(
+        `LLM provider: Together AI  model=${this.model}  url=${baseURL}`,
+      );
+    } else if (provider === 'openrouter') {
+      const apiKey = this.config.get<string>('OPENROUTER_API_KEY', '');
+      if (!apiKey) {
+        throw new Error('OPENROUTER_API_KEY is required when LLM_PROVIDER=openrouter');
+      }
+      this.model = this.config.get<string>(
+        'OPENROUTER_CHAT_MODEL',
+        'meta-llama/llama-3.1-70b-instruct',
+      );
+      this.provider = 'openrouter';
+      const baseURL = this.config.get<string>(
+        'OPENROUTER_BASE_URL',
+        'https://openrouter.ai/api/v1',
+      );
+      this.client = new OpenAI({
+        baseURL: baseURL.replace(/\/$/, ''),
+        apiKey,
+        defaultHeaders: {
+          'HTTP-Referer': this.config.get<string>('FRONTEND_URL', 'http://localhost:3001'),
+          'X-Title': 'CIT Code Intelligence Tool',
+        },
+      });
+      this.logger.log(
+        `LLM provider: OpenRouter  model=${this.model}  url=${baseURL}`,
+      );
     } else {
-      this.model = this.config.get<string>('OPENAI_MODEL', 'gpt-4o-mini');
+      this.model = this.config.get<string>('OPENAI_CHAT_MODEL', 'gpt-4o-mini');
       this.provider = 'openai';
       this.client = new OpenAI({
         apiKey: this.config.get<string>('OPENAI_API_KEY', ''),
@@ -91,12 +162,7 @@ export class LlmService implements OnModuleInit {
 
         // Non-retryable or exhausted retries
         this.logger.error(`LLM call failed (${this.provider})`, err?.message);
-        const hint =
-          status === 429
-            ? `OpenAI quota exceeded. Consider switching to Ollama (set ENABLE_OLLAMA=true in backend/.env) or upgrading your OpenAI plan.`
-            : this.provider === 'ollama'
-              ? `Ensure Ollama is running and the model "${this.model}" is pulled (\`ollama pull ${this.model}\`).`
-              : `Check your OPENAI_API_KEY in backend/.env.`;
+        const hint = this.getErrorHint(status);
         throw new Error(`LLM error: ${err?.message ?? 'unknown'}. ${hint}`);
       }
     }
@@ -151,12 +217,7 @@ export class LlmService implements OnModuleInit {
 
         // Non-retryable or exhausted retries
         this.logger.error(`LLM stream failed (${this.provider})`, err?.message);
-        const hint =
-          status === 429
-            ? `OpenAI quota exceeded. Consider switching to Ollama (set ENABLE_OLLAMA=true in backend/.env) or upgrading your OpenAI plan.`
-            : this.provider === 'ollama'
-              ? `Ensure Ollama is running and the model "${this.model}" is pulled (\`ollama pull ${this.model}\`).`
-              : `Check your OPENAI_API_KEY in backend/.env.`;
+        const hint = this.getErrorHint(status);
         throw new Error(
           `LLM stream error: ${err?.message ?? 'unknown'}. ${hint}`,
         );
@@ -167,6 +228,35 @@ export class LlmService implements OnModuleInit {
     throw new Error(
       `LLM stream error (exhausted retries): ${lastErr?.message ?? 'unknown'}`,
     );
+  }
+
+  private getErrorHint(status?: number): string {
+    if (status === 429) {
+      switch (this.provider) {
+        case 'openai':
+          return `OpenAI quota exceeded. Consider switching to Groq (set LLM_PROVIDER=groq in backend/.env), Together AI, or upgrading your OpenAI plan.`;
+        case 'groq':
+          return `Groq rate limit hit. Check your usage at console.groq.com or switch providers.`;
+        case 'together':
+          return `Together AI rate limit hit. Check your credits or switch providers.`;
+        case 'openrouter':
+          return `OpenRouter rate limit hit. Check your credits or switch providers.`;
+        case 'ollama':
+          return `Ollama rate limit hit (unexpected). Check if model is loaded.`;
+      }
+    }
+    switch (this.provider) {
+      case 'ollama':
+        return `Ensure Ollama is running and the model "${this.model}" is pulled (\`ollama pull ${this.model}\`).`;
+      case 'groq':
+        return `Check your GROQ_API_KEY in backend/.env and verify model "${this.model}" is available.`;
+      case 'together':
+        return `Check your TOGETHER_API_KEY in backend/.env and verify model "${this.model}" is available.`;
+      case 'openrouter':
+        return `Check your OPENROUTER_API_KEY in backend/.env and verify model "${this.model}" is available.`;
+      default:
+        return `Check your OPENAI_API_KEY in backend/.env.`;
+    }
   }
 
   getProvider(): string {
