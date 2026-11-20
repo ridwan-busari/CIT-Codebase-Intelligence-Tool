@@ -1,39 +1,10 @@
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4001";
+const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4001';
+
+import { getAccessToken, authRequest } from './auth';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  // BUG-009: forward saved API key on every request
-  const apiKey =
-    typeof window !== "undefined"
-      ? (localStorage.getItem("openai_api_key") ?? "")
-      : "";
-  const authHeaders: Record<string, string> = apiKey
-    ? { Authorization: `Bearer ${apiKey}` }
-    : {};
-
-  const res = await fetch(`${API_BASE}${path}`, {
-    headers: {
-      "Content-Type": "application/json",
-      ...authHeaders,
-      ...init?.headers,
-    },
-    ...init,
-  });
-  if (!res.ok) {
-    const text = await res.text();
-    // BUG-011: extract a clean message instead of showing raw JSON
-    let errorMessage = `${res.status} ${res.statusText}`;
-    try {
-      const json = JSON.parse(text) as { message?: string | string[] };
-      const msg = json.message;
-      errorMessage = Array.isArray(msg)
-        ? msg.join(", ")
-        : (msg ?? errorMessage);
-    } catch {
-      errorMessage = text || errorMessage;
-    }
-    throw new Error(errorMessage);
-  }
-  return res.json() as Promise<T>;
+  // Use the new auth system
+  return authRequest<T>(path, init);
 }
 
 // BUG-012: shared delete helper that throws on server errors
@@ -128,14 +99,119 @@ export interface OnboardingResult {
   apiEndpoints: ApiEndpoint[];
 }
 
+export interface FileChange {
+  filename: string;
+  status: 'added' | 'removed' | 'modified' | 'renamed';
+  additions: number;
+  deletions: number;
+  patch?: string;
+  language?: string;
+  isTest: boolean;
+  isConfig: boolean;
+  isDocumentation: boolean;
+}
+
+export interface Risk {
+  id: string;
+  severity: 'critical' | 'high' | 'medium' | 'low' | 'info';
+  category: 'security' | 'performance' | 'correctness' | 'maintainability' | 'breaking-change' | 'dependency' | 'testing';
+  title: string;
+  description: string;
+  file?: string;
+  line?: number;
+  suggestion?: string;
+  confidence: number;
+}
+
+export interface Suggestion {
+  id: string;
+  type: 'refactor' | 'test' | 'documentation' | 'security' | 'performance' | 'style';
+  title: string;
+  description: string;
+  file: string;
+  line?: number;
+  codeExample?: string;
+  priority: 'high' | 'medium' | 'low';
+}
+
+export interface BreakingChange {
+  id: string;
+  type: 'api' | 'database' | 'config' | 'event' | 'interface' | 'removal';
+  title: string;
+  description: string;
+  file: string;
+  oldBehavior?: string;
+  newBehavior?: string;
+  migrationGuide?: string;
+  severity: 'critical' | 'high' | 'medium';
+}
+
+export interface SecurityIssue {
+  id: string;
+  type: 'injection' | 'auth' | 'crypto' | 'secrets' | 'xss' | 'csrf' | 'path-traversal' | 'ssrf' | 'other';
+  severity: 'critical' | 'high' | 'medium' | 'low';
+  title: string;
+  description: string;
+  file: string;
+  line?: number;
+  cwe?: string;
+  remediation: string;
+}
+
+export interface PerformanceConcern {
+  id: string;
+  type: 'n-plus-one' | 'missing-index' | 'inefficient-algorithm' | 'memory-leak' | 'blocking-call' | 'other';
+  severity: 'high' | 'medium' | 'low';
+  title: string;
+  description: string;
+  file: string;
+  line?: number;
+  estimatedImpact: string;
+  suggestion: string;
+}
+
+export interface DependencyUpdate {
+  id: string;
+  name: string;
+  currentVersion: string;
+  newVersion: string;
+  type: 'direct' | 'transitive';
+  changeType: 'major' | 'minor' | 'patch';
+  isSecurityUpdate: boolean;
+  breakingChanges: string[];
+  file: string;
+}
+
+export interface TestCoverageImpact {
+  filesWithoutTests: string[];
+  testFilesModified: string[];
+  coverageChangeEstimate: 'increase' | 'decrease' | 'neutral';
+  newTestsNeeded: string[];
+}
+
 export interface PrAnalysis {
   id: string;
   repoId: string;
   prNumber: number;
   prUrl: string;
+  title: string;
+  author: string;
   summary: string;
-  filesChanged: string[];
-  risks: string[];
+  filesChanged: FileChange[];
+  risks: Risk[];
+  suggestions: Suggestion[];
+  breakingChanges: BreakingChange[];
+  securityIssues: SecurityIssue[];
+  performanceConcerns: PerformanceConcern[];
+  dependencyUpdates: DependencyUpdate[];
+  testCoverageImpact: TestCoverageImpact;
+  metadata: {
+    baseCommit: string;
+    headCommit: string;
+    modelUsed: string;
+    tokenUsage: Record<string, any>;
+    analyzedAt: number;
+  };
   createdAt: number;
 }
 
@@ -373,6 +449,29 @@ export const api = {
     request<PrAnalysis[]>(`/api/repos/${repoId}/pr-analyses`),
   getPrAnalysis: (id: string) =>
     request<PrAnalysis>(`/api/pr-analysis/${id}`),
+  getPrStats: (repoId: string) =>
+    request<{
+      total: number;
+      criticalRisks: number;
+      highRisks: number;
+      securityIssues: number;
+      breakingChanges: number;
+      avgFilesChanged: number;
+      recentAnalyses: Array<{
+        id: string;
+        prNumber: number;
+        title: string;
+        author: string;
+        createdAt: number;
+        riskCount: number;
+        criticalRiskCount: number;
+      }>;
+    }>(`/api/repos/${repoId}/pr-stats`),
+  suggestReviewers: (repoId: string, data: { filesChanged: string[]; maxReviewers?: number }) =>
+    request<string[]>(`/api/repos/${repoId}/pr-suggest-reviewers`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
 
   // Code Health
   computeHealth: (repoId: string) =>

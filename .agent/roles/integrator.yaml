@@ -1,0 +1,11 @@
+schema: agent-contract/v1
+role: integrator
+scope:
+  may_create: []
+  may_modify:
+  - src/**
+  - lib/**
+  may_delete: []
+responsibility: wire generated modules into existing app; no business logic changes
+on_conflict: ask
+handoff_to: tester

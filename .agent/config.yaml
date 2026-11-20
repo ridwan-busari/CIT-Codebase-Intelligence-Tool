@@ -1,0 +1,22 @@
+# .agent/config.yaml — orchestrator configuration.
+# Uncomment and set values to override the defaults.
+#
+# Providers (auto-detected in this order if not set):
+#   anthropic   — requires ANTHROPIC_API_KEY (api.anthropic.com, billed per token)
+#   openai      — requires OPENAI_API_KEY (api.openai.com, billed per token)
+#   claude-code — uses your Claude Pro/Max subscription via the installed `claude` CLI.
+#                 No API key needed. Requires Claude Code to be installed.
+#   echo        — dry-run only; prints the assembled prompt, calls nothing.
+#
+# If none of the above is configured, auto-detection picks the first available option.
+#
+# model: override the model used by the provider (optional).
+#   anthropic default: claude-opus-4-8
+#   openai default:    gpt-4o
+#   claude-code:       controlled by your Claude Code settings, not this field.
+#
+# Environment variables always take precedence over this file:
+#   AGENT_PROVIDER, AGENT_MODEL, ANTHROPIC_API_KEY, OPENAI_API_KEY
+
+# provider: claude-code
+# model: claude-opus-4-8

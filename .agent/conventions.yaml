@@ -1,0 +1,37 @@
+# conventions.yaml — declarative engineering policy.
+# Every entry here should map to an executable check. If you can't enforce it, it doesn't belong here.
+
+schema: agent-contract/v1
+paradigm: oop
+tone:
+  style: balanced
+  ask_before_building: when_spec_is_incomplete
+  documentation: as_needed
+  prohibitions: []
+module_size:
+  max_lines_per_file: 300
+  max_lines_per_function: 40
+  max_params: 4
+db:
+  transactions: required_for_multi_write
+  migrations: required_for_schema_change
+  raw_queries: forbidden_outside_repository_layer
+errors:
+  style: typed_exceptions
+  bubbling: explicit
+dependencies:
+  injection: constructor
+  new_packages: requires_human_approval
+testing:
+  required_for:
+  - service_layer
+  - controller_layer
+  style: arrange_act_assert
+clarification:
+  ask_when:
+  - spec_missing_input_shape
+  - spec_missing_error_behavior
+  - touching_more_than_n_files
+  - new_external_dependency
+  - schema_change
+  n_files_threshold: 5

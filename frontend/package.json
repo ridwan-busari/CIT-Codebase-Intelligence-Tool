@@ -9,6 +9,8 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@supabase/ssr": "^0.12.7",
+    "cookies-next": "^6.1.1",
     "highlight.js": "^11.11.1",
     "marked": "^17.0.4",
     "mermaid": "^11.12.3",

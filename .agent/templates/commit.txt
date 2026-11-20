@@ -1,0 +1,6 @@
+<type>(<scope>): <subject>
+
+<body>
+
+Refs: <ticket>
+Agent: <role> via agent-contract

@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { AuthModule } from './auth/auth.module';
 import { SharedModule } from './shared/shared.module';
 import { IngestionModule } from './ingestion/ingestion.module';
 import { QueryModule } from './query/query.module';
@@ -37,6 +38,7 @@ import { WebhookModule } from './webhook/webhook.module';
         },
       }),
     }),
+    AuthModule,
     SharedModule,
     IngestionModule,
     QueryModule,

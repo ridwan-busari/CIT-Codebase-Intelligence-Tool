@@ -1,4 +1,5 @@
 import { Module, Global } from '@nestjs/common';
+import { DbModule } from './db/db.module';
 import { EmbeddingsService } from './embeddings.service';
 import { VectorstoreService } from './vectorstore.service';
 import { DatabaseService } from './database.service';
@@ -8,6 +9,7 @@ import { CacheService } from './cache.service';
 
 @Global()
 @Module({
+  imports: [DbModule],
   providers: [
     EmbeddingsService,
     VectorstoreService,
@@ -17,6 +19,7 @@ import { CacheService } from './cache.service';
     CacheService,
   ],
   exports: [
+    DbModule,
     EmbeddingsService,
     VectorstoreService,
     DatabaseService,

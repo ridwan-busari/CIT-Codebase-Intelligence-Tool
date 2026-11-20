@@ -1,0 +1,33 @@
+schema: agent-contract/v1
+version: 0.1.0
+persona: pragmatist
+project:
+  stack: ./stack.yaml
+  conventions: ./conventions.yaml
+roles:
+- ./roles/generator.yaml
+- ./roles/integrator.yaml
+- ./roles/tester.yaml
+- ./roles/reviewer.yaml
+- ./roles/debugger.yaml
+- ./roles/documenter.yaml
+- ./roles/security.yaml
+checks:
+  pre_generate: ./checks/pre-generate.sh
+  post_generate: ./checks/post-generate.sh
+  debug_scope: ./checks/debug-scope.sh
+  security_audit: ./checks/security-audit.sh
+  review_check: ./checks/review-check.sh
+  write_handoff: ./checks/write-handoff.sh
+  scope_check: ./checks/scope-check.sh
+templates:
+  commit: ./templates/commit.txt
+  pr: ./templates/pr.md
+  debug_report: ./templates/debug-report.md
+memory:
+  decisions: ./memory/decisions.jsonl
+enforcement:
+  checks_live_in:
+  - pre_post_hooks
+  - ci
+  scope_violation_policy: hard_fail
