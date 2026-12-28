@@ -13,9 +13,8 @@ import {
   foreignKey,
   pgEnum,
   pgPolicy,
-  sql,
 } from 'drizzle-orm/pg-core';
-import { relations } from 'drizzle-orm';
+import { relations, sql, type Many } from 'drizzle-orm';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // ENUMS
@@ -654,7 +653,7 @@ export const sessionsRelations = relations(sessions, ({ one }) => ({
   }),
 }));
 
-export const apiKeysRelations = relations(apiKeys, ({ one }) => ({
+export const apiKeysRelations = relations(apiKeys, ({ one, many }) => ({
   organization: one(organizations, {
     fields: [apiKeys.organizationId],
     references: [organizations.id],

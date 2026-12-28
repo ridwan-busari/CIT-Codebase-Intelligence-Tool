@@ -13,9 +13,10 @@ import {
   Delete,
   Patch,
 } from '@nestjs/common';
-import { Response, Request } from 'express';
+import type { Response, Request } from 'express';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiCookieAuth } from '@nestjs/swagger';
-import { AuthService, AuthUser, OrganizationContext, ProjectContext } from './auth.service';
+import { AuthService } from './auth.service';
+import type { AuthUser, OrganizationContext, ProjectContext } from './auth.service';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { PermissionsGuard } from './guards/permissions.guard';

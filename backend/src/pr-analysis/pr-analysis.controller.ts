@@ -8,14 +8,15 @@ import {
   HttpStatus,
   Req,
   Headers,
+  UseGuards,
 } from '@nestjs/common';
 import { IsNotEmpty, IsString, IsNumber, IsOptional, IsArray } from 'class-validator';
 import { PrAnalysisService, PrAnalysisResult } from './pr-analysis.service';
-import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../../auth/guards/roles.guard';
-import { PermissionsGuard } from '../../auth/guards/permissions.guard';
-import { CurrentUser, CurrentOrg, Permissions, Permission } from '../../auth/decorators';
-import { AuthUser, OrganizationContext } from '../../auth/auth.service';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { PermissionsGuard } from '../auth/guards/permissions.guard';
+import { CurrentUser, CurrentOrg, Permissions, Permission } from '../auth/decorators';
+import { AuthUser, OrganizationContext } from '../auth/auth.service';
 
 export class AnalyzePrDto {
   @IsNotEmpty()

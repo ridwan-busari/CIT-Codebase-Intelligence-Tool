@@ -1,5 +1,6 @@
 export { AuthModule } from './auth.module';
-export { AuthService, TokenPayload, AuthUser, OrganizationContext, ProjectContext } from './auth.service';
+export { AuthService } from './auth.service';
+export type { TokenPayload, AuthUser, OrganizationContext, ProjectContext } from './auth.service';
 export { JwtStrategy } from './strategies/jwt.strategy';
 export { ApiKeyStrategy } from './strategies/api-key.strategy';
 export { JwtAuthGuard } from './guards/jwt-auth.guard';

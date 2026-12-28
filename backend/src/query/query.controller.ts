@@ -7,9 +7,11 @@ import {
   Res,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import { IsString } from 'class-validator';
 import { QueryService } from './query.service';
 
 export class QueryDto {
+  @IsString()
   query: string;
   repoIds?: string[];
   conversationId?: string;

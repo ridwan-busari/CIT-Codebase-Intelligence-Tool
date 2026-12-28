@@ -28,6 +28,7 @@ export interface PrAnalysisResult {
     tokenUsage: Record<string, any>;
     analyzedAt: number;
   };
+  createdAt: Date;
 }
 
 export interface FileChange {
@@ -277,6 +278,7 @@ export class PrAnalysisService {
         tokenUsage: {},
         analyzedAt: now,
       },
+      createdAt: new Date(now),
     };
   }
 

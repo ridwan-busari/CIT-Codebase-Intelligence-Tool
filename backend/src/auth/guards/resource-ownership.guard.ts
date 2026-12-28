@@ -1,7 +1,8 @@
 import { Injectable, CanActivate, ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { DrizzleDatabaseService } from '../../shared/db/database.service';
-import { repos, projects, conversations, eq, and } from '../../shared/db/schema';
+import { repos, projects, conversations } from '../../shared/db/schema';
+import { eq, and } from 'drizzle-orm';
 
 export const RESOURCE_OWNERSHIP_KEY = 'resource_ownership';
 
@@ -101,7 +102,7 @@ export class ResourceOwnershipGuard implements CanActivate {
     const repo = await db
       .select({ projectId: repos.projectId })
       .from(repos)
-      .where(and(eq(repos.id, repoId), eq(repos.projectId, projectId)))
+      .where(eq(repos.id, repoId))
       .limit(1);
 
     if (!repo[0]) {

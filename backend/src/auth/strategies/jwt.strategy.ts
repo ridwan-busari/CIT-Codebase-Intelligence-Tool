@@ -13,7 +13,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     super({
       jwtFromRequest: ExtractJwt.fromExtractors([
         ExtractJwt.fromAuthHeaderAsBearerToken(),
-        ExtractJwt.fromCookie('access_token'),
+        (req) => req?.cookies?.access_token,
         (req) => req?.query?.access_token,
       ]),
       ignoreExpiration: false,
@@ -34,8 +34,11 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       throw new UnauthorizedException('User not found or inactive');
     }
 
-    // Attach user to request for guards
-    req.user = user;
+    // Attach user with permissions to request for guards
+    req.user = {
+      ...user,
+      permissions: payload.permissions || [],
+    };
 
     return {
       ...payload,

@@ -99,14 +99,14 @@ export function getRefreshToken(): string | null {
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4001';
 
-async function authRequest<T>(
+export async function authRequest<T>(
   path: string,
   init?: RequestInit & { skipAuth?: boolean }
 ): Promise<T> {
   const session = getAuthSession();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    ...init?.headers,
+    ...(init?.headers as Record<string, string>),
   };
 
   if (!init?.skipAuth && session?.accessToken) {

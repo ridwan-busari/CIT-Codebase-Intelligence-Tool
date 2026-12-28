@@ -19,12 +19,15 @@ import { DrizzleDatabaseService } from '../shared/db/database.service';
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        secret: config.get<string>('JWT_SECRET') || 'dev-secret-change-in-production',
-        signOptions: {
-          expiresIn: config.get<string>('JWT_EXPIRES_IN') || '7d',
-        },
-      }),
+      useFactory: (config: ConfigService) => {
+        const expiresIn = config.get<string>('JWT_EXPIRES_IN') || '7d';
+        return {
+          secret: config.get<string>('JWT_SECRET') || 'dev-secret-change-in-production',
+          signOptions: {
+            expiresIn: expiresIn,
+          } as any,
+        };
+      },
     }),
   ],
   controllers: [AuthController],

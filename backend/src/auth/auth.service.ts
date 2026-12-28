@@ -21,12 +21,8 @@ import {
   sessions,
   apiKeys,
   auditLogs,
-  eq,
-  and,
-  isNull,
-  sql,
-  desc,
 } from '../shared/db/schema';
+import { eq, and, isNull, sql, desc } from 'drizzle-orm';
 
 export interface TokenPayload {
   sub: string; // user ID
@@ -48,6 +44,7 @@ export interface AuthUser {
   isActive: boolean;
   provider: string;
   metadata: Record<string, any>;
+  permissions?: string[];
 }
 
 export interface OrganizationContext {
@@ -225,7 +222,7 @@ export class AuthService {
       .from(users)
       .where(
         and(
-          eq(users.provider, profile.provider),
+          eq(users.provider, profile.provider as 'email' | 'github' | 'gitlab' | 'google' | 'microsoft' | 'saml' | 'oidc'),
           eq(users.providerId, profile.providerId),
           isNull(users.deletedAt)
         )
@@ -245,27 +242,28 @@ export class AuthService {
         await db
           .update(users)
           .set({
-            provider: profile.provider,
+            provider: profile.provider as 'email' | 'github' | 'gitlab' | 'google' | 'microsoft' | 'saml' | 'oidc',
             providerId: profile.providerId,
             avatarUrl: profile.avatarUrl,
-            metadata: { ...user[0].metadata, ...profile.metadata },
+            metadata: { ...(user[0].metadata || {}), ...(profile.metadata || {}) },
             updatedAt: new Date(),
           })
           .where(eq(users.id, user[0].id));
       } else {
         // Create new user
-        [user] = await db
+        const newUser = await db
           .insert(users)
           .values({
             email: profile.email.toLowerCase(),
             name: profile.name,
             avatarUrl: profile.avatarUrl,
-            provider: profile.provider,
+            provider: profile.provider as 'email' | 'github' | 'gitlab' | 'google' | 'microsoft' | 'saml' | 'oidc',
             providerId: profile.providerId,
             metadata: profile.metadata || {},
             isActive: true,
           })
           .returning();
+        user = newUser;
       }
     }
 
@@ -351,7 +349,7 @@ export class AuthService {
     return { accessToken, refreshToken, expiresAt };
   }
 
-  async refreshSession(refreshToken: string): Promise<{ accessToken: string; expiresAt: Date }> {
+  async refreshSession(refreshToken: string): Promise<{ accessToken: string; refreshToken: string; expiresAt: Date }> {
     const db = this.db.getDb();
 
     const session = await db
@@ -382,7 +380,7 @@ export class AuthService {
     // Delete old refresh token
     await db.delete(sessions).where(eq(sessions.token, refreshToken));
 
-    return { accessToken: tokens.accessToken, expiresAt: tokens.expiresAt };
+    return { accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, expiresAt: tokens.expiresAt };
   }
 
   async revokeSession(refreshToken: string): Promise<void> {
@@ -1057,17 +1055,17 @@ export class AuthService {
     const db = this.db.getDb();
 
     // Keep only last 10 sessions
-    const sessions = await db
+    const oldSessions = await db
       .select({ id: sessions.id })
       .from(sessions)
       .where(eq(sessions.userId, userId))
       .orderBy(desc(sessions.createdAt))
       .offset(10);
 
-    if (sessions.length > 0) {
+    if (oldSessions.length > 0) {
       await db
         .delete(sessions)
-        .where(sql`${sessions.id} IN (${sessions.map((s) => s.id).join(',')})`);
+        .where(sql`${sessions.id} IN (${oldSessions.map((s) => s.id).join(',')})`);
     }
   }
 
