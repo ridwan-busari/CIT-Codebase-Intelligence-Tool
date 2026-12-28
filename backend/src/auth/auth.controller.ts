@@ -141,45 +141,6 @@ export class AuthController {
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // OAUTH CALLBACKS (Frontend handles OAuth flow, this just processes callback)
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  @Public()
-  @Post('oauth/callback')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Process OAuth callback from frontend' })
-  async oauthCallback(
-    @Body() body: {
-      provider: string;
-      providerId: string;
-      email: string;
-      name?: string;
-      avatarUrl?: string;
-      metadata?: Record<string, any>;
-    },
-    @Res({ passthrough: true }) res: Response,
-    @Req() req: Request,
-  ) {
-    const { user, orgs } = await this.authService.findOrCreateOAuthUser(body);
-
-    if (orgs.length === 0) {
-      return { error: 'No organization access' };
-    }
-
-    const org = orgs[0];
-    const tokens = await this.authService.createSession(
-      user.id,
-      org.id,
-      undefined,
-      req.ip,
-      req.headers['user-agent']
-    );
-
-    this.setAuthCookies(res, tokens);
-    return { user, org, orgs, ...tokens };
-  }
-
-  // ═══════════════════════════════════════════════════════════════════════════
   // SESSION & CONTEXT
   // ═══════════════════════════════════════════════════════════════════════════
 

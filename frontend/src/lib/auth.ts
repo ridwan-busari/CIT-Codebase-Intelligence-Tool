@@ -285,24 +285,6 @@ export const authApi = {
       body: JSON.stringify(data),
     });
   },
-
-  // OAuth callback (called by frontend after OAuth redirect)
-  async oauthCallback(data: {
-    provider: string;
-    providerId: string;
-    email: string;
-    name?: string;
-    avatarUrl?: string;
-    metadata?: Record<string, any>;
-  }) {
-    const res = await authRequest<AuthSession>('/auth/oauth/callback', {
-      method: 'POST',
-      body: JSON.stringify(data),
-      skipAuth: true,
-    });
-    setAuthSession(res);
-    return res;
-  },
 };
 
 // ─── OAuth Helpers ────────────────────────────────────────────────────────────

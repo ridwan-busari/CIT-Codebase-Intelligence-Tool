@@ -4,6 +4,7 @@ import { PassportModule } from '@nestjs/passport';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { getJwtSecret } from './jwt-secret';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { ApiKeyStrategy } from './strategies/api-key.strategy';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
@@ -22,7 +23,7 @@ import { DrizzleDatabaseService } from '../shared/db/database.service';
       useFactory: (config: ConfigService) => {
         const expiresIn = config.get<string>('JWT_EXPIRES_IN') || '7d';
         return {
-          secret: config.get<string>('JWT_SECRET') || 'dev-secret-change-in-production',
+          secret: getJwtSecret(config),
           signOptions: {
             expiresIn: expiresIn,
           } as any,
