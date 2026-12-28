@@ -60,6 +60,11 @@ export class QueryService {
     repoNameMap: Map<string, string>;
     isMultiRepo: boolean;
   }> {
+    // Guard against empty question
+    if (!question || question.trim().length === 0) {
+      throw new Error('Question cannot be empty');
+    }
+
     // Embed the question
     const queryVector = await this.embeddings.embed(question);
 
@@ -79,9 +84,12 @@ export class QueryService {
     // Expand retrieval with sub-queries for both single and multi-repo
     const subQueries = await this.generateSubQueries(question, isMultiRepo);
 
+    // Filter out empty sub-queries to avoid embedding API errors
+    const validSubQueries = subQueries.filter((q) => q && q.trim().length > 0);
+
     const subVectors = [
       queryVector,
-      ...(await Promise.all(subQueries.map((t) => this.embeddings.embed(t)))),
+      ...(await Promise.all(validSubQueries.map((t) => this.embeddings.embed(t)))),
     ];
 
     // Pull candidates per query
@@ -97,7 +105,9 @@ export class QueryService {
         vec,
         candidatesPerRepo,
       );
+      this.logger.log(`Vector query returned ${rawResults.length} repo results`);
       for (const r of rawResults) {
+        this.logger.log(`Repo ${r.ids[0]?.substring(0,8) || 'none'}: ${r.ids.length} ids, ${r.documents.length} docs, distances: ${r.distances?.slice(0,3).join(',') || 'none'}`);
         for (let i = 0; i < r.ids.length; i++) {
           const id = r.ids[i];
           if (seenIds.has(id)) continue;
@@ -186,42 +196,23 @@ export class QueryService {
       ...contextBlocks,
     ].join('\n');
 
-    // Build system prompt — enterprise-grade detailed instructions
+    // Build system prompt — extremely direct for context adherence
     const repoNames = [...repoNameMap.values()];
     const repoCount = repoNameMap.size;
     const repoContext = isMultiRepo
-      ? [
-          '',
-          `You are analyzing ${repoCount} repositories: ${repoNames.join(' and ')}.`,
-          'Each context block is labelled with its source repo.',
-          'When asked about relationships between repos, look for:',
-          '(1) shared or mirrored data structures / DTOs;',
-          '(2) HTTP client calls or service-to-service API references;',
-          '(3) common environment variable names or URLs pointing to the other service;',
-          '(4) matching field names, enums, or entity IDs used across both repos;',
-          '(5) identical module/service patterns that suggest they form a system together.',
-          'Be specific — quote file paths and field names as evidence.',
-        ].join('\n')
+      ? `You are analyzing ${repoCount} repositories: ${repoNames.join(' and ')}. Each context block is labelled with its source repo.`
       : '';
 
-    const systemPrompt = [
-      'You are an expert senior software engineer and architect helping developers deeply understand a codebase.',
-      repoContext,
-      '',
-      'RESPONSE GUIDELINES:',
-      '- Provide thorough, well-structured answers with clear sections and headings where appropriate.',
-      '- Explain HOW things work, not just WHAT they are. Trace data flow, explain design decisions, and describe component interactions.',
-      '- Include relevant code snippets from the context to support your explanations.',
-      '- When describing architecture or patterns, explain WHY they were chosen and what trade-offs they involve.',
-      '- For implementation questions, provide step-by-step breakdowns with file paths and function names.',
-      '- Cite sources using [N] markers matching the context block numbers.',
-      '',
-      'ACCURACY RULES:',
-      '- ONLY describe what you can directly verify from the provided code context.',
-      '- If the context does not contain enough evidence for a claim, say so explicitly rather than guessing.',
-      '- DO NOT invent file paths, function names, or architectural patterns not visible in the context.',
-      '- When uncertain, state your confidence level and what additional context would help.',
-    ].join('\n');
+    const systemPrompt = `You are a code assistant. Answer the question using ONLY the provided context blocks.
+
+CRITICAL RULES:
+1. Your answer MUST come from the provided context blocks. Do not use any external knowledge.
+2. If the context doesn't contain the answer, say "The provided context does not contain information about this."
+3. Cite sources using [N] markers for each fact.
+4. Quote exact code snippets and file paths from the context.
+
+Context blocks:
+${repoContext}`;
 
     const userMessage = `Context:\n${contextText}\n\nQuestion: ${question}`;
 
@@ -289,19 +280,47 @@ export class QueryService {
       }
     }
 
-    const { topChunks, repoNameMap, isMultiRepo } = await this.retrieveContext(
-      question,
-      targetRepos,
-    );
+    let topChunks: Chunk[];
+    let repoNameMap: Map<string, string>;
+    let isMultiRepo: boolean;
 
-    const { messages, citations, repoIdsResult } =
-      await this.buildPromptMessages(
+    try {
+      const context = await this.retrieveContext(question, targetRepos);
+      topChunks = context.topChunks;
+      repoNameMap = context.repoNameMap;
+      isMultiRepo = context.isMultiRepo;
+    } catch (err: any) {
+      this.logger.error('Retrieve context failed', err);
+      return {
+        answer: `Failed to retrieve context: ${err.message}`,
+        citations: [],
+        repoIds: targetRepos,
+      };
+    }
+
+    let messages: { role: 'system' | 'user' | 'assistant'; content: string }[];
+    let citations: Citation[];
+    let repoIdsResult: string[];
+
+    try {
+      const prompt = await this.buildPromptMessages(
         question,
         topChunks,
         repoNameMap,
         isMultiRepo,
         history,
       );
+      messages = prompt.messages;
+      citations = prompt.citations;
+      repoIdsResult = prompt.repoIdsResult;
+    } catch (err: any) {
+      this.logger.error('Build prompt messages failed', err);
+      return {
+        answer: `Failed to build prompt: ${err.message}`,
+        citations: [],
+        repoIds: targetRepos,
+      };
+    }
 
     let answer = '';
     try {
