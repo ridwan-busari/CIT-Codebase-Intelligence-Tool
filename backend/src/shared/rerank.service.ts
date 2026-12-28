@@ -16,7 +16,8 @@ export class RerankService implements OnModuleInit {
   private cohereClient: any;
   private jinaClient: OpenAI | null = null;
   private voyageClient: OpenAI | null = null;
-  private provider: 'cohere' | 'jina' | 'voyage' = 'cohere';
+  private openrouterClient: OpenAI | null = null;
+  private provider: 'cohere' | 'jina' | 'voyage' | 'openrouter' = 'cohere';
   private enabled = false;
   private model: string;
 
@@ -26,7 +27,8 @@ export class RerankService implements OnModuleInit {
     const provider = this.config.get<string>('RERANK_PROVIDER', 'cohere') as
       | 'cohere'
       | 'jina'
-      | 'voyage';
+      | 'voyage'
+      | 'openrouter';
 
     this.provider = provider;
 
@@ -69,6 +71,27 @@ export class RerankService implements OnModuleInit {
         this.logger.log(`Voyage AI re-ranking enabled: ${this.model}`);
       } else {
         this.logger.warn('VOYAGE_API_KEY not set — Voyage re-ranking disabled');
+      }
+    } else if (provider === 'openrouter') {
+      const apiKey = this.config.get<string>('OPENROUTER_API_KEY', '');
+      if (apiKey) {
+        this.model = this.config.get<string>(
+          'OPENROUTER_RERANK_MODEL',
+          'nvidia/nemotron-3.5-rerank-8b:free',
+        );
+        this.provider = 'openrouter';
+        const baseURL = this.config.get<string>(
+          'OPENROUTER_RERANK_BASE_URL',
+          'https://openrouter.ai/api/v1',
+        );
+        this.openrouterClient = new OpenAI({
+          baseURL: baseURL.replace(/\/$/, ''),
+          apiKey,
+        });
+        this.enabled = true;
+        this.logger.log(`OpenRouter re-ranking enabled: ${this.model}`);
+      } else {
+        this.logger.warn('OPENROUTER_API_KEY not set — OpenRouter re-ranking disabled');
       }
     } else {
       // Default: Cohere
@@ -125,6 +148,8 @@ export class RerankService implements OnModuleInit {
         return await this.rerankJina(query, documents, topN);
       } else if (this.provider === 'voyage' && this.voyageClient) {
         return await this.rerankVoyage(query, documents, topN);
+      } else if (this.provider === 'openrouter' && this.openrouterClient) {
+        return await this.rerankOpenRouter(query, documents, topN);
       } else if (this.provider === 'cohere' && this.cohereClient) {
         return await this.rerankCohere(query, documents, topN);
       }
@@ -222,6 +247,42 @@ export class RerankService implements OnModuleInit {
 
     const indices = response.results.map((r: { index: number }) => r.index);
     this.logger.debug(`Cohere re-ranked ${documents.length} docs → top ${indices.length}`);
+    return indices;
+  }
+
+  private async rerankOpenRouter(
+    query: string,
+    documents: string[],
+    topN: number,
+  ): Promise<number[]> {
+    const baseURL = this.config.get<string>(
+      'OPENROUTER_RERANK_BASE_URL',
+      'https://openrouter.ai/api/v1',
+    );
+    const apiKey = this.config.get<string>('OPENROUTER_API_KEY', '');
+
+    const response = await fetch(`${baseURL.replace(/\/$/, '')}/rerank`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: this.model,
+        query,
+        documents,
+        top_n: Math.min(topN, documents.length),
+      }),
+    });
+
+    if (!response.ok) {
+      const error = await response.text();
+      throw new Error(`OpenRouter rerank failed: ${response.status} ${error}`);
+    }
+
+    const data = (await response.json()) as { results: { index: number; relevance_score: number }[] };
+    const indices = data.results.map((r) => r.index);
+    this.logger.debug(`OpenRouter re-ranked ${documents.length} docs → top ${indices.length}`);
     return indices;
   }
 }

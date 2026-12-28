@@ -20,7 +20,7 @@ export class LlmService implements OnModuleInit {
   private readonly logger = new Logger(LlmService.name);
   private client: OpenAI;
   private model: string;
-  private provider: 'openai' | 'ollama' | 'groq' | 'together' | 'openrouter';
+  private provider: 'openai' | 'ollama' | 'groq' | 'together' | 'openrouter' | 'gemini';
 
   constructor(private config: ConfigService) {}
 
@@ -30,7 +30,8 @@ export class LlmService implements OnModuleInit {
       | 'ollama'
       | 'groq'
       | 'together'
-      | 'openrouter';
+      | 'openrouter'
+      | 'gemini';
 
     if (provider === 'ollama' || this.config.get<string>('ENABLE_OLLAMA', 'false') === 'true') {
       const baseURL = this.config.get<string>(
@@ -54,7 +55,7 @@ export class LlmService implements OnModuleInit {
       }
       this.model = this.config.get<string>(
         'GROQ_CHAT_MODEL',
-        'llama-3.1-70b-versatile',
+        'openai/gpt-oss-120b',
       );
       this.provider = 'groq';
       const baseURL = this.config.get<string>(
@@ -113,6 +114,27 @@ export class LlmService implements OnModuleInit {
       });
       this.logger.log(
         `LLM provider: OpenRouter  model=${this.model}  url=${baseURL}`,
+      );
+    } else if (provider === 'gemini') {
+      const apiKey = this.config.get<string>('GEMINI_API_KEY', '');
+      if (!apiKey) {
+        throw new Error('GEMINI_API_KEY is required when LLM_PROVIDER=gemini');
+      }
+      this.model = this.config.get<string>(
+        'GEMINI_CHAT_MODEL',
+        'gemini-1.5-flash',
+      );
+      this.provider = 'gemini';
+      const baseURL = this.config.get<string>(
+        'GEMINI_BASE_URL',
+        'https://generativelanguage.googleapis.com/v1beta/openai/',
+      );
+      this.client = new OpenAI({
+        baseURL: baseURL.replace(/\/$/, ''),
+        apiKey,
+      });
+      this.logger.log(
+        `LLM provider: Google Gemini  model=${this.model}  url=${baseURL}`,
       );
     } else {
       this.model = this.config.get<string>('OPENAI_CHAT_MODEL', 'gpt-4o-mini');
@@ -243,6 +265,8 @@ export class LlmService implements OnModuleInit {
           return `OpenRouter rate limit hit. Check your credits or switch providers.`;
         case 'ollama':
           return `Ollama rate limit hit (unexpected). Check if model is loaded.`;
+        case 'gemini':
+          return `Gemini rate limit hit. Check your usage at aistudio.google.com or switch providers.`;
       }
     }
     switch (this.provider) {
@@ -254,6 +278,8 @@ export class LlmService implements OnModuleInit {
         return `Check your TOGETHER_API_KEY in backend/.env and verify model "${this.model}" is available.`;
       case 'openrouter':
         return `Check your OPENROUTER_API_KEY in backend/.env and verify model "${this.model}" is available.`;
+      case 'gemini':
+        return `Check your GEMINI_API_KEY in backend/.env and verify model "${this.model}" is available at aistudio.google.com.`;
       default:
         return `Check your OPENAI_API_KEY in backend/.env.`;
     }

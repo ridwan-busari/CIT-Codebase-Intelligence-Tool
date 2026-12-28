@@ -8,7 +8,7 @@ export class EmbeddingsService implements OnModuleInit {
   private readonly logger = new Logger(EmbeddingsService.name);
   private client: OpenAI;
   private model: string;
-  private provider: 'openai' | 'ollama' | 'jina';
+  private provider: 'openai' | 'ollama' | 'jina' | 'openrouter';
   private ready = false;
   private dimension: number | null = null;
 
@@ -21,7 +21,8 @@ export class EmbeddingsService implements OnModuleInit {
     const provider = this.config.get<string>('EMBEDDING_PROVIDER', 'openai') as
       | 'openai'
       | 'ollama'
-      | 'jina';
+      | 'jina'
+      | 'openrouter';
 
     if (provider === 'ollama' || this.config.get<string>('ENABLE_OLLAMA', 'false') === 'true') {
       const baseURL = this.config.get<string>(
@@ -50,6 +51,24 @@ export class EmbeddingsService implements OnModuleInit {
       const baseURL = this.config.get<string>(
         'JINA_EMBEDDING_BASE_URL',
         'https://api.jina.ai/v1',
+      );
+      this.client = new OpenAI({
+        baseURL: baseURL.replace(/\/$/, ''),
+        apiKey,
+      });
+    } else if (provider === 'openrouter') {
+      const apiKey = this.config.get<string>('OPENROUTER_API_KEY', '');
+      if (!apiKey) {
+        throw new Error('OPENROUTER_API_KEY is required when EMBEDDING_PROVIDER=openrouter');
+      }
+      this.model = this.config.get<string>(
+        'OPENROUTER_EMBEDDING_MODEL',
+        'nvidia/nemotron-3.5-embed-8b:free',
+      );
+      this.provider = 'openrouter';
+      const baseURL = this.config.get<string>(
+        'OPENROUTER_EMBEDDING_BASE_URL',
+        'https://openrouter.ai/api/v1',
       );
       this.client = new OpenAI({
         baseURL: baseURL.replace(/\/$/, ''),
