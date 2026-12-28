@@ -2,7 +2,7 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
-import { AuthService, TokenPayload } from '../auth.service';
+import { AuthService, AuthUser, TokenPayload } from '../auth.service';
 import { getJwtSecret } from '../jwt-secret';
 
 @Injectable()
@@ -23,7 +23,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     });
   }
 
-  async validate(req: any, payload: TokenPayload): Promise<TokenPayload> {
+  async validate(req: any, payload: TokenPayload): Promise<TokenPayload & AuthUser> {
     // Verify user still exists and is active
     const user = await this.authService.getUserFromToken(
       req.headers.authorization?.replace('Bearer ', '') ||
@@ -35,15 +35,12 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       throw new UnauthorizedException('User not found or inactive');
     }
 
-    // Attach user with permissions to request for guards
-    req.user = {
-      ...user,
-      permissions: payload.permissions || [],
-    };
-
+    // Passport sets request.user to this value, so it needs both the user
+    // (id, email) and the token claims (orgId, orgRole, permissions).
     return {
       ...payload,
-      email: user.email,
+      ...user,
+      permissions: payload.permissions || [],
     };
   }
 }

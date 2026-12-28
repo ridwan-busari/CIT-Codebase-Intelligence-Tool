@@ -398,7 +398,7 @@ export class AuthController {
       offset?: string;
     },
   ) {
-    const logs = await this.authService.getAuditLogs(orgId, {
+    const logs = await this.authService.getAuditLogs(user.id, orgId, {
       userId: query.userId,
       action: query.action,
       resourceType: query.resourceType,

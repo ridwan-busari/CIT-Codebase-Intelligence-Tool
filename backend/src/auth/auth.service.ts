@@ -1,5 +1,6 @@
 import {
   Injectable,
+  BadRequestException,
   Logger,
   UnauthorizedException,
   ConflictException,
@@ -477,13 +478,18 @@ export class AuthService {
     const [org] = await db
       .update(organizations)
       .set({
-        ...data,
+        // Only these fields: the request body may contain others, such as limits.
+        name: data.name,
+        settings: data.settings,
         updatedAt: new Date(),
       })
       .where(eq(organizations.id, orgId))
       .returning();
 
-    await this.logAudit(orgId, userId, 'org.update', 'organization', orgId, null, data);
+    await this.logAudit(orgId, userId, 'org.update', 'organization', orgId, null, {
+      name: data.name,
+      settings: data.settings,
+    });
 
     return this.mapToOrgContext(org, 'admin');
   }
@@ -496,6 +502,10 @@ export class AuthService {
     const db = this.db.getDb();
 
     await this.requireOrgRole(userId, orgId, ['owner', 'admin']);
+
+    if (!['admin', 'member', 'viewer'].includes(data.role)) {
+      throw new BadRequestException('Role must be admin, member or viewer');
+    }
 
     // Find or create user
     let [user] = await db
@@ -519,8 +529,9 @@ export class AuthService {
       // TODO: Send invitation email
     }
 
-    // Add to organization
-    await db
+    // Add to organization. Existing members keep their role: only owners may
+    // change roles, through updateMemberRole.
+    const added = await db
       .insert(organizationMembers)
       .values({
         organizationId: orgId,
@@ -528,10 +539,14 @@ export class AuthService {
         role: data.role,
         invitedBy: userId,
       })
-      .onConflictDoUpdate({
+      .onConflictDoNothing({
         target: [organizationMembers.organizationId, organizationMembers.userId],
-        set: { role: data.role },
-      });
+      })
+      .returning();
+
+    if (added.length === 0) {
+      throw new ConflictException('User is already a member of this organization');
+    }
 
     await this.logAudit(orgId, userId, 'org.member.invite', 'user', user.id, null, {
       role: data.role,
@@ -819,6 +834,7 @@ export class AuthService {
   }
 
   async getAuditLogs(
+    userId: string,
     orgId: string,
     options?: {
       userId?: string;
@@ -828,6 +844,8 @@ export class AuthService {
       offset?: number;
     }
   ) {
+    await this.requireOrgRole(userId, orgId, ['owner', 'admin']);
+
     return this.db.getAuditLogs(orgId, options);
   }
 
